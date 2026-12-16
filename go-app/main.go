@@ -8,7 +8,7 @@ import (
 )
 
 func handler(w http.ResponseWriter, r *http.Request) {
-	fmt.Fprintf(w, "Halo Semua dari Go! Version: %s\n", version() , "ini versi terkini")
+	fmt.Fprintf(w, "Halo Semua dari Go Versi Terbaru! Version: %s\n", version())
 }
 
 func health(w http.ResponseWriter, r *http.Request) {
