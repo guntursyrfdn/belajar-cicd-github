@@ -1,0 +1,9 @@
+services:
+  app:
+    image: ${DOCKERHUB_USERNAME}/belajar-cicd-github:${IMAGE_TAG:-latest}
+    container_name: belajar-cicd-github
+    restart: unless-stopped
+    ports:
+      - "80:8080"
+    environment:
+      APP_VERSION: ${IMAGE_TAG:-latest}

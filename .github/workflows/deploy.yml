@@ -1,0 +1,80 @@
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main]
+
+env:
+  DEPLOY_DIR: /home/${{ secrets.EC2_USER }}/belajar-cicd-github
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Copy docker-compose.yml ke EC2
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          source: docker-compose.yml
+          target: ${{ env.DEPLOY_DIR }}
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          IMAGE_TAG: ${{ github.event.workflow_run.head_sha }}
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          envs: DOCKERHUB_USERNAME,IMAGE_TAG
+          script: |
+            set -e
+            cd ~/belajar-cicd-github
+            docker pull $DOCKERHUB_USERNAME/belajar-cicd-github:$IMAGE_TAG
+            docker compose up -d --remove-orphans
+            docker image prune -f
+
+  notify:
+    needs: deploy
+    if: always() && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Kirim notifikasi Discord
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          CI: ${{ github.event.workflow_run.conclusion }}
+          DEPLOY: ${{ needs.deploy.result }}
+          REPO: ${{ github.repository }}
+          ACTOR: ${{ github.event.workflow_run.actor.login }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+        run: |
+          if [ "$DEPLOY" = "success" ]; then
+            STATUS="✅ Deploy berhasil"; COLOR=3066993
+          else
+            STATUS="❌ Pipeline gagal"; COLOR=15158332
+          fi
+          curl -sS -H "Content-Type: application/json" -X POST "$WEBHOOK" -d "{
+            \"embeds\": [{
+              \"title\": \"$STATUS\",
+              \"url\": \"$RUN_URL\",
+              \"color\": $COLOR,
+              \"fields\": [
+                {\"name\": \"Repo\", \"value\": \"$REPO\", \"inline\": true},
+                {\"name\": \"Oleh\", \"value\": \"$ACTOR\", \"inline\": true},
+                {\"name\": \"Commit\", \"value\": \"${SHA:0:7}\", \"inline\": true},
+                {\"name\": \"CI\", \"value\": \"$CI\", \"inline\": true},
+                {\"name\": \"Deploy\", \"value\": \"$DEPLOY\", \"inline\": true}
+              ]
+            }]
+          }"
