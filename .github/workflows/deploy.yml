@@ -40,7 +40,7 @@ jobs:
           script: |
             set -e
             cd ~/belajar-cicd-github
-            docker pull $DOCKERHUB_USERNAME/belajar-cicd-github:$IMAGE_TAG
+            docker pull $DOCKERHUB_USERNAME/simple_go_app:$IMAGE_TAG
             docker compose up -d --remove-orphans
             docker image prune -f
 
